@@ -10,6 +10,13 @@ import psycopg2
 import psycopg2.extras
 from pathlib import Path
 
+def _required_env(name: str) -> str:
+    value = os.environ.get(name)
+    if not value:
+        raise RuntimeError(f"Environment variable {name} is required")
+    return value
+
+
 app = FastAPI(title="Omsk Map API")
 
 # CORS
@@ -24,7 +31,7 @@ app.add_middleware(
 PG_HOST = os.environ.get("PG_HOST", "127.0.0.1")
 PG_PORT = os.environ.get("PG_PORT", "5432")
 PG_USER = os.environ.get("PG_USER", "app_user")
-PG_PASSWORD = os.environ.get("PG_PASSWORD", "***REMOVED***")
+PG_PASSWORD = _required_env("PG_PASSWORD")
 PG_DB = os.environ.get("PG_DB", "omsk_map")
 
 UPLOAD_DIR = os.environ.get("UPLOAD_DIR", "/app/data/uploads")
@@ -35,7 +42,7 @@ app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
 
 # === Auth ===
 security = HTTPBasic()
-ADD_PASSWORD = os.environ.get("ADD_PASSWORD", "***REMOVED***")
+ADD_PASSWORD = _required_env("ADD_PASSWORD")
 
 
 def verify_password(credentials: HTTPBasicCredentials = Depends(security)):
@@ -126,7 +133,7 @@ def add_place(
     files: list[UploadFile] = File([]),
     _=Depends(verify_password),
 ):
-    """Добавить новую точку (требуется HTTP Basic Auth, пароль: ***REMOVED***)"""
+    """Добавить новую точку (требуется HTTP Basic Auth, пароль из ADD_PASSWORD)"""
     image_urls = []
     for file in files:
         if file.filename:

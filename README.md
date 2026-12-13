@@ -75,7 +75,7 @@ cd backend
 docker build -t omsk-backend -f ../Dockerfile.backend .
 docker run -d --name omsk-backend --restart unless-stopped --network host \
   -v /opt/doblestnaroda/backend/data:/app/data \
-  -e PG_HOST=127.0.0.1 -e PG_PASSWORD=***REMOVED*** \
+  -e PG_HOST=127.0.0.1 -e PG_PASSWORD=CHANGE_ME -e ADD_PASSWORD=CHANGE_ME \
   omsk-backend
 
 # Frontend (требуется infra-репозиторий для Nginx конфига)
