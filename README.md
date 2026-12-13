@@ -72,6 +72,8 @@ git clone https://github.com/bigsexyaloe/omsk_map.git
 
 # Backend
 cd backend
+# На сервере переменные backend хранятся в /opt/doblestnaroda/backend/.env (chmod 600);
+# деплой-скрипт передаёт их через --env-file. Ниже — пример для локального запуска.
 docker build -t omsk-backend -f ../Dockerfile.backend .
 docker run -d --name omsk-backend --restart unless-stopped --network host \
   -v /opt/doblestnaroda/backend/data:/app/data \
