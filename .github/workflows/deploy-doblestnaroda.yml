@@ -30,7 +30,10 @@ jobs:
       - run: pip install -r backend/requirements-dev.txt
       - run: ruff check backend tests
       - run: pytest -q
-      - run: node --check frontend/js/app.js
+      - run: |
+          node --check frontend/js/app.js
+          node --check frontend/js/add.js
+          node --check frontend/js/delete.js
 
   deploy:
     needs: test

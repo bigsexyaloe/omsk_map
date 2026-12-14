@@ -20,3 +20,9 @@ CREATE INDEX IF NOT EXISTS idx_places_new_coords
 -- Права для app_user (микросервисы)
 GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO app_user;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_user;
+
+-- Новые точки начинаются с 1000, чтобы не пересекаться со старыми id 1..7
+SELECT setval(
+    'places_new_id_seq',
+    GREATEST(999, COALESCE((SELECT MAX(id) FROM places_new), 0))
+);

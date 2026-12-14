@@ -1,0 +1,16 @@
+.git
+.github
+docs
+frontend
+tests
+scripts
+*.md
+.env
+backend/.env
+.pytest_cache
+.ruff_cache
+__pycache__
+*.pyc
+.venv
+venv
+backend/data/uploads

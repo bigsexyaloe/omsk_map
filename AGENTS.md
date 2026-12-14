@@ -9,21 +9,25 @@
 https://github.com/bigsexyaloe/infra/blob/main/docs/PROJECT_CONTEXT.md
 
 ## Перед началом работы
-1. Прочитай `README.md`, `infra/docs/PROJECT_CONTEXT.md`; при необходимости
-   `docs/architecture.md` / `docs/tech-spec.md` (частично устарели — код важнее).
+1. Прочитай `README.md`, `docs/architecture.md`, `infra/docs/PROJECT_CONTEXT.md`.
 2. Найди активную спецификацию в `infra/docs/specs/`.
 3. Проверь `git status`; работай в отдельной ветке/worktree.
 4. Секреты — только из KeePass и серверного env-файла; не печатай и не коммить.
 
 ## Карта репозитория
-- `backend/main.py` — API, Basic Auth, загрузка файлов.
-- `backend/schema.sql` — таблица `places_new`.
+- `backend/main.py` — FastAPI-приложение, CORS, роуты.
+- `backend/config.py` — env (`PG_*`, `ADD_PASSWORD`, `UPLOAD_DIR`, `MAX_UPLOAD_MB`, `CORS_ORIGINS`).
+- `backend/auth.py` — HTTP Basic Auth (проверяется только пароль).
+- `backend/db.py` — PostgreSQL (`places_new`).
+- `backend/places.py` — legacy `data/places.json`.
+- `backend/uploads.py` — валидация и сохранение/удаление фото.
+- `backend/schema.sql` — таблица `places_new` + `setval` (ID с 1000).
 - `backend/data/places.json` — 7 старых точек (merged с БД).
-- `backend/requirements.txt`, `backend/.env.example`.
+- `backend/.env.example`, `backend/requirements-dev.txt`, `backend/requirements.txt`.
 - `frontend/index.html` — карта; `add.html`, `delete.html` — админка;
-  `js/app.js`, `css/style.css`, `assets/images/`.
+  `js/app.js`, `js/add.js`, `js/delete.js`, `css/style.css`, `assets/images/`.
 - `Dockerfile.backend` — контекст сборки: **корень репозитория** (`COPY backend/...`).
-- `docs/` — описание/спецификация (проверять на актуальность).
+- `tests/` — pytest; `docs/architecture.md` — актуальная архитектура.
 
 ## Команды
 ```bash
@@ -50,6 +54,8 @@ pip install -r backend/requirements-dev.txt
 ruff check backend tests
 pytest -q
 node --check frontend/js/app.js
+node --check frontend/js/add.js
+node --check frontend/js/delete.js
 ```
 `PG_PASSWORD` и `ADD_PASSWORD` обязательны (без дефолтов). Фронтенд использует
 относительные `/api/*` — для локальной проверки UI нужен same-origin прокси
@@ -69,13 +75,13 @@ CI — `.github/workflows/ci.yml`.
   `.github/workflows/deploy-doblestnaroda.yml` (push в `master` / manual; secrets
   `SSH_KEY`, `SERVER_IP`, `SERVER_USER`). Backend — `--env-file
   /opt/doblestnaroda/backend/.env`, `--network host`; frontend — в `/var/www/doblestnaroda.ru`.
-- ⚠️ `GET /api/places` объединяет старые точки 1–7 из `places.json` и новые из
-  `places_new`; новые ID начинаются с 1 → возможны коллизии, учитывай.
+- ⚠️ Загрузки: только `jpg/jpeg/png/webp/gif`, лимит `MAX_UPLOAD_MB` (16),
+  имя файла генерируется случайно; не ослаблять проверки в `uploads.py`.
+- ⚠️ ID: legacy-точки `1..7`, новые из БД — с **1000** (`setval` в `schema.sql`);
+  не сбрасывать последовательность ниже 1000.
+- ⚠️ CORS задаётся `CORS_ORIGINS` (по умолчанию `*`) — не хардкодить список заново.
 - ⚠️ Auth: HTTP Basic, проверяется только пароль `ADD_PASSWORD` (логин игнорируется).
-- ⚠️ CORS `*` и отсутствие валидации типа/размера загрузок — известные долги;
-  менять только отдельной задачей/спекой.
-- ⚠️ `docs/architecture.md` и `docs/tech-spec.md` местами устарели: код — истина,
-  документацию обновляй в том же изменении.
+- ⚠️ Нет ограничения попыток входа и интеграционных/браузерных тестов — известные долги.
 
 ## Секреты
 - PG `app_user` — KeePass `infra/pg/app_user`.
@@ -92,20 +98,18 @@ CI — `.github/workflows/ci.yml`.
 ## Definition of Done
 1. `/health` — ok; `/api/places` — 200 и валидный JSON.
 2. `/api/places/new`: без/со старым паролем — 401; с текущим — 200.
-3. `ruff check backend tests`, `pytest -q`, `node --check frontend/js/app.js` проходят.
+3. `ruff check backend tests`, `pytest -q`, `node --check` для `app.js`/`add.js`/`delete.js` проходят.
 4. UI-проверка карты/`/add`/`/delete` (browse или ручная), если затронут фронт.
 5. Секреты не в коде/доках/диффе; затронутые docs обновлены.
 6. Коммит: `тип: что сделано` (на русском).
 
 ## Известные грабли
 - Тесты — unit/API с моками, без реальной БД и браузерных тестов.
-- Устаревшие docs и дублирование `docs/img/` ↔ `frontend/assets/images/`.
-- `factory_img.yaml` (в `docs/` и `frontend/assets/`) — некорректный/не используется.
-- Нет валидации загрузок и CORS `*`.
-- Коллизии ID legacy/DB (см. выше).
+- CORS по умолчанию `*`; один общий пароль Basic Auth без rate limit.
+- Нет пагинации `/api/places` (объём данных небольшой).
 
 ## Ссылки
-- `README.md`, `docs/`
+- `README.md`, `docs/architecture.md`, `docs/README.md`
 - `infra/docs/PROJECT_CONTEXT.md` — общий контекст
 - `infra/docs/specs/` — спецификации
 - `scripts/deploy-omsk.sh` — деплой на сервере

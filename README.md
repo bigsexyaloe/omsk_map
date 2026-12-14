@@ -19,21 +19,29 @@
 ```
 omsk_map/
 ├── backend/
-│   ├── main.py              # FastAPI: GET/POST/DELETE + auth + upload
-│   ├── requirements.txt     # fastapi, uvicorn, psycopg2-binary, python-multipart
-│   ├── schema.sql           # Миграция PostgreSQL (places_new)
+│   ├── main.py              # FastAPI: приложение, CORS, роуты
+│   ├── config.py            # env: PG_*, ADD_PASSWORD, UPLOAD_DIR, MAX_UPLOAD_MB, CORS_ORIGINS
+│   ├── auth.py              # HTTP Basic Auth (только пароль)
+│   ├── db.py                # PostgreSQL: places_new
+│   ├── places.py            # legacy places.json
+│   ├── uploads.py           # валидация/сохранение/удаление фото
+│   ├── schema.sql           # схема places_new + ID с 1000
+│   ├── requirements.txt / requirements-dev.txt / .env.example
 │   └── data/
 │       ├── places.json      # Старые 7 точек (исходные данные)
 │       └── uploads/         # Загруженные фото (volume mount)
 ├── frontend/
-│   ├── index.html           # Карта (Leaflet + сайдбар + галерея)
-│   ├── add.html             # Форма добавления точки (миникарта + загрузка фото)
-│   ├── delete.html          # Удаление точек из БД
-│   ├── js/app.js            # Логика карты, галерея, getImageSrc()
+│   ├── index.html / add.html / delete.html
+│   ├── js/app.js            # карта, галерея
+│   ├── js/add.js            # форма добавления
+│   ├── js/delete.js         # удаление точек
 │   ├── css/style.css
 │   └── assets/images/       # Фото старых 7 заводов
-├── Dockerfile.backend       # Сборка бэкенда
-└── docs/                    # Архитектура, техспецификация
+├── tests/                   # pytest (API с моками)
+├── scripts/deploy-omsk.sh   # деплой на сервере
+├── .github/workflows/       # CI + deploy
+├── Dockerfile.backend
+└── docs/                    # актуальная архитектура
 ```
 
 ## API
@@ -44,13 +52,15 @@ omsk_map/
 ```json
 [
   {"id": 1, "title": "Завод № 173", "coordinates": [54.93, 73.28], "images": [{"src": "21.jpg", "description": ""}]},
-  {"id": 8, "title": "Новый завод", "coordinates": [54.99, 73.40], "images": [{"src": "/uploads/abc.jpg"}], "source": "new"}
+  {"id": 1000, "title": "Новый завод", "coordinates": [54.99, 73.40], "images": [{"src": "/uploads/abc.jpg"}], "source": "new"}
 ]
 ```
 
 ### POST /api/places
-Добавляет новую точку. Требует HTTP Basic Auth (логин: ``, пароль: ``).  
+Добавляет новую точку. Требует HTTP Basic Auth (пароль — `ADD_PASSWORD`).  
 Поля формы: `title`, `description`, `latitude`, `longitude`, `files` (multipart).
+Фото: `jpg/jpeg/png/webp/gif`, до `MAX_UPLOAD_MB` (по умолчанию 16 MB).
+Новые точки получают ID начиная с **1000** (старые — 1..7).
 
 ### GET /api/places/new
 Список новых точек из БД. Требует авторизацию.
@@ -60,7 +70,8 @@ omsk_map/
 
 ## Аутентификация
 
-HTTP Basic Auth: ` : ` (переменная окружения `ADD_PASSWORD`).
+HTTP Basic Auth: логин не проверяется, пароль — `ADD_PASSWORD`.
+`CORS_ORIGINS` (по умолчанию `*`); `MAX_UPLOAD_MB=16`; `UPLOAD_DIR` — каталог фото.
 
 ## Тесты и линтер
 
@@ -69,6 +80,8 @@ pip install -r backend/requirements-dev.txt
 ruff check backend tests
 pytest -q
 node --check frontend/js/app.js
+node --check frontend/js/add.js
+node --check frontend/js/delete.js
 ```
 
 CI: `.github/workflows/ci.yml`. Тесты — unit/API с моками БД/загрузок.
