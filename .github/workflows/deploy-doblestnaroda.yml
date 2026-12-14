@@ -50,15 +50,15 @@ jobs:
       - name: Add server host key
         run: |
           mkdir -p ~/.ssh
-          ssh-keyscan -H "${{ secrets.SERVER_IP }}" >> ~/.ssh/known_hosts
+          ssh-keyscan -p 48222 -H "${{ secrets.SERVER_IP }}" >> ~/.ssh/known_hosts
 
       - name: Deploy on server
         env:
           SERVER_USER: ${{ secrets.SERVER_USER }}
           SERVER_IP: ${{ secrets.SERVER_IP }}
         run: |
-          scp scripts/deploy-omsk.sh "$SERVER_USER@$SERVER_IP:/tmp/deploy-omsk.sh"
-          ssh "$SERVER_USER@$SERVER_IP" "bash /tmp/deploy-omsk.sh ${{ github.sha }}"
+          scp -P 48222 scripts/deploy-omsk.sh "$SERVER_USER@$SERVER_IP:/tmp/deploy-omsk.sh"
+          ssh -p 48222 "$SERVER_USER@$SERVER_IP" "bash /tmp/deploy-omsk.sh ${{ github.sha }}"
 
       - name: Health check
         env:
@@ -66,5 +66,5 @@ jobs:
           SERVER_IP: ${{ secrets.SERVER_IP }}
         run: |
           sleep 3
-          ssh "$SERVER_USER@$SERVER_IP" \
+          ssh -p 48222 "$SERVER_USER@$SERVER_IP" \
             "curl -sS http://127.0.0.1:8000/health && echo ' OK'"

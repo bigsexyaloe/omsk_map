@@ -13,6 +13,11 @@
 - **Старые точки:** 7 заводов из `backend/data/places.json` (read-only).
 - **Веб-сервер:** nginx на хосте (описан в `infra`), проксирует `/api/` и
   `/uploads/` на `127.0.0.1:8000`.
+- **Безопасность:** uvicorn слушает только loopback (`127.0.0.1:8000`);
+  `/docs`, `/redoc`, `/openapi.json` отключены; nginx ограничивает частоту
+  запросов (`limit_req`: `/api/` — 5 r/s, `/add`/`/delete` — 30 r/m) и закрывает
+  `/add`/`/delete` Basic Auth (bcrypt `.htpasswd`); fail2ban (`nginx-api-auth`)
+  банит IP за 401 на `/api/*`.
 
 ## Структура
 
@@ -111,14 +116,15 @@ omsk_map/
 ## Деплой
 
 - Backend: `Dockerfile.backend` (контекст — корень репозитория), контейнер
-  `omsk-backend`, `--network host`, `--env-file /opt/doblestnaroda/backend/.env`.
+  `omsk-backend`, `--network host`, `--env-file /opt/doblestnaroda/backend/.env`;
+  uvicorn слушает `127.0.0.1:8000` (доступен только nginx на хосте).
 - Frontend: статика в `/var/www/doblestnaroda.ru/` (nginx в `infra`).
 - Фото: volume `/opt/doblestnaroda/backend/data/` → `/app/data/`.
 - Скрипт: `scripts/deploy-omsk.sh` (на сервере).
 - CI/CD: `.github/workflows/deploy-doblestnaroda.yml` — push в `master`
   (изменения `frontend/**`, `backend/**`, `Dockerfile.backend`) или
   `workflow_dispatch`; тесты перед деплоем; SSH-ключ (`SSH_KEY`),
-  `SERVER_IP`, `SERVER_USER`.
+  `SERVER_IP`, `SERVER_USER`; SSH-порт `48222`.
 
 ## Тесты и CI
 
@@ -135,7 +141,8 @@ node --check frontend/js/delete.js
 
 ## Известные ограничения
 
-- HTTP Basic без ограничения попыток и без пользователей (один общий пароль).
+- HTTP Basic с одним общим паролем (пользователи не разделяются); попытки
+  ограничены nginx `limit_req` и fail2ban `nginx-api-auth`.
 - CORS по умолчанию `*` (сужается через `CORS_ORIGINS`).
 - Нет интеграционных тестов с реальной БД и браузерных тестов.
 - Нет пагинации `/api/places` (объём данных небольшой).
