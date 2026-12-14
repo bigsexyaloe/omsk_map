@@ -62,6 +62,17 @@ omsk_map/
 
 HTTP Basic Auth: ` : ` (переменная окружения `ADD_PASSWORD`).
 
+## Тесты и линтер
+
+```bash
+pip install -r backend/requirements-dev.txt
+ruff check backend tests
+pytest -q
+node --check frontend/js/app.js
+```
+
+CI: `.github/workflows/ci.yml`. Тесты — unit/API с моками БД/загрузок.
+
 ## Деплой
 
 Frontend → статические файлы в `/var/www/doblestnaroda.ru/` (Nginx на хосте).  

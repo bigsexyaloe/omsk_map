@@ -66,7 +66,8 @@ def get_conn():
 # === Helpers ===
 def load_places_json():
     """Загрузить старые точки из places.json (7 заводов)"""
-    with open("data/places.json", "r", encoding="utf-8") as f:
+    path = Path(__file__).resolve().parent / "data" / "places.json"
+    with open(path, "r", encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -75,7 +76,10 @@ def load_new_places():
     conn = get_conn()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute("SELECT id, title, description, latitude, longitude, images FROM places_new ORDER BY created_at DESC")
+            cur.execute(
+                "SELECT id, title, description, latitude, longitude, images "
+                "FROM places_new ORDER BY created_at DESC"
+            )
             rows = cur.fetchall()
     finally:
         conn.close()
@@ -147,7 +151,8 @@ def add_place(
     try:
         with conn.cursor() as cur:
             cur.execute(
-                "INSERT INTO places_new (title, description, latitude, longitude, images) VALUES (%s, %s, %s, %s, %s) RETURNING id",
+                "INSERT INTO places_new (title, description, latitude, longitude, images) "
+                "VALUES (%s, %s, %s, %s, %s) RETURNING id",
                 (title, description, latitude, longitude, json.dumps(image_urls, ensure_ascii=False)),
             )
             new_id = cur.fetchone()[0]

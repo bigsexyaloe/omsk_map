@@ -44,10 +44,17 @@ curl -s localhost:8000/health
 curl -s -o /dev/null -w '%{http_code}\n' localhost:8000/api/places
 curl -s -o /dev/null -w '%{http_code}\n' localhost:8000/api/places/new   # 401
 curl -s -o /dev/null -w '%{http_code}\n' -u admin:... localhost:8000/api/places/new
+
+# Тесты и линтер
+pip install -r backend/requirements-dev.txt
+ruff check backend tests
+pytest -q
+node --check frontend/js/app.js
 ```
 `PG_PASSWORD` и `ADD_PASSWORD` обязательны (без дефолтов). Фронтенд использует
 относительные `/api/*` — для локальной проверки UI нужен same-origin прокси
-(nginx); на сервере это nginx. Автотестов пока нет (pytest/ruff — в ROADMAP).
+(nginx); на сервере это nginx. Тесты — unit/API с моками БД/загрузок;
+CI — `.github/workflows/ci.yml`.
 
 ## Границы
 - ❌ Не коммитить `backend/.env`, `uploads/`, ключи, пароли; не писать пароли
@@ -83,12 +90,13 @@ curl -s -o /dev/null -w '%{http_code}\n' -u admin:... localhost:8000/api/places/
 ## Definition of Done
 1. `/health` — ok; `/api/places` — 200 и валидный JSON.
 2. `/api/places/new`: без/со старым паролем — 401; с текущим — 200.
-3. UI-проверка карты/`/add`/`/delete` (browse или ручная), если затронут фронт.
-4. Секреты не в коде/доках/диффе; затронутые docs обновлены.
-5. Коммит: `тип: что сделано` (на русском).
+3. `ruff check backend tests`, `pytest -q`, `node --check frontend/js/app.js` проходят.
+4. UI-проверка карты/`/add`/`/delete` (browse или ручная), если затронут фронт.
+5. Секреты не в коде/доках/диффе; затронутые docs обновлены.
+6. Коммит: `тип: что сделано` (на русском).
 
 ## Известные грабли
-- Нет тестов/линтеров/CI.
+- Тесты — unit/API с моками, без реальной БД и браузерных тестов.
 - Устаревшие docs и дублирование `docs/img/` ↔ `frontend/assets/images/`.
 - `factory_img.yaml` (в `docs/` и `frontend/assets/`) — некорректный/не используется.
 - Нет валидации загрузок и CORS `*`.
