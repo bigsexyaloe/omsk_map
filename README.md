@@ -71,7 +71,12 @@ omsk_map/
 ## Аутентификация
 
 HTTP Basic Auth: логин не проверяется, пароль — `ADD_PASSWORD`.
+`/add` и `/delete` дополнительно защищены nginx Basic Auth (`.htpasswd`, bcrypt).
+Перебор ограничен rate limit в nginx (`/api/` — 5 r/s, `/add`/`/delete` —
+30 r/m) и fail2ban (`nginx-api-auth` по 401 на `/api/*`).
 `CORS_ORIGINS` (по умолчанию `*`); `MAX_UPLOAD_MB=16`; `UPLOAD_DIR` — каталог фото.
+Документация FastAPI (`/docs`, `/redoc`, `/openapi.json`) в целях безопасности
+отключена; backend слушает только `127.0.0.1:8000`.
 
 ## Тесты и линтер
 
@@ -97,6 +102,7 @@ Photos → хостовый volume `/opt/doblestnaroda/backend/data/` → `/app/
   обновляет frontend/backend, пересоздаёт контейнер);
 - workflow `.github/workflows/deploy-doblestnaroda.yml` (push в `master` или
   ручной запуск). GitHub secrets: `SSH_KEY`, `SERVER_IP`, `SERVER_USER`.
+  SSH-порт сервера — `48222` (нестандартный).
 
 ```bash
 # Клонировать
@@ -112,4 +118,4 @@ docker run -d --name omsk-backend --restart unless-stopped --network host \
   omsk-backend
 
 # Frontend (требуется infra-репозиторий для Nginx конфига)
-scp -r frontend/* root@89.108.76.149:/var/www/doblestnaroda.ru/
+scp -P 48222 -r frontend/* root@89.108.76.149:/var/www/doblestnaroda.ru/

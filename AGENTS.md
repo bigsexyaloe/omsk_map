@@ -73,7 +73,7 @@ CI — `.github/workflows/ci.yml`.
 - ❌ Не удалять/не коммитить файлы в `/opt/doblestnaroda/backend/data/` (фото).
 - ⚠️ Деплой: `scripts/deploy-omsk.sh` (на сервере) или workflow
   `.github/workflows/deploy-doblestnaroda.yml` (push в `master` / manual; secrets
-  `SSH_KEY`, `SERVER_IP`, `SERVER_USER`). Backend — `--env-file
+  `SSH_KEY`, `SERVER_IP`, `SERVER_USER`; SSH-порт `48222`). Backend — `--env-file
   /opt/doblestnaroda/backend/.env`, `--network host`; frontend — в `/var/www/doblestnaroda.ru`.
 - ⚠️ Загрузки: только `jpg/jpeg/png/webp/gif`, лимит `MAX_UPLOAD_MB` (16),
   имя файла генерируется случайно; не ослаблять проверки в `uploads.py`.
@@ -81,7 +81,12 @@ CI — `.github/workflows/ci.yml`.
   не сбрасывать последовательность ниже 1000.
 - ⚠️ CORS задаётся `CORS_ORIGINS` (по умолчанию `*`) — не хардкодить список заново.
 - ⚠️ Auth: HTTP Basic, проверяется только пароль `ADD_PASSWORD` (логин игнорируется).
-- ⚠️ Нет ограничения попыток входа и интеграционных/браузерных тестов — известные долги.
+  Защита от перебора — в `infra`: nginx `limit_req` (`/api/`, `/add`, `/delete`),
+  Basic Auth на `/add`/`/delete`, fail2ban jail `nginx-api-auth` (401 `/api/*`).
+- ⚠️ Backend слушает только `127.0.0.1:8000`; `/docs`, `/redoc`, `/openapi.json`
+  отключены — не включать и не менять на `0.0.0.0`.
+- ⚠️ SSH-порт сервера — `48222` (deploy-workflow/docs/infra); не возвращать `22`.
+- ⚠️ Нет интеграционных/браузерных тестов — известный долг.
 
 ## Секреты
 - PG `app_user` — KeePass `infra/pg/app_user`.
@@ -105,7 +110,8 @@ CI — `.github/workflows/ci.yml`.
 
 ## Известные грабли
 - Тесты — unit/API с моками, без реальной БД и браузерных тестов.
-- CORS по умолчанию `*`; один общий пароль Basic Auth без rate limit.
+- CORS по умолчанию `*`; один общий пароль Basic Auth; rate limit — на стороне
+  nginx/fail2ban (infra), локально его нет.
 - Нет пагинации `/api/places` (объём данных небольшой).
 
 ## Ссылки
