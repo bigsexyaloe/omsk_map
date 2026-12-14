@@ -73,14 +73,13 @@ Photos → хостовый volume `/opt/doblestnaroda/backend/data/` → `/app/
 # Клонировать
 git clone https://github.com/bigsexyaloe/omsk_map.git
 
-# Backend
-cd backend
+# Backend (сборка из корня репозитория: Dockerfile копирует backend/)
+docker build -t omsk-backend -f Dockerfile.backend .
 # На сервере переменные backend хранятся в /opt/doblestnaroda/backend/.env (chmod 600);
-# деплой-скрипт передаёт их через --env-file. Ниже — пример для локального запуска.
-docker build -t omsk-backend -f ../Dockerfile.backend .
+# деплой-скрипт передаёт их через --env-file. Локально — свой env-файл.
 docker run -d --name omsk-backend --restart unless-stopped --network host \
   -v /opt/doblestnaroda/backend/data:/app/data \
-  -e PG_HOST=127.0.0.1 -e PG_PASSWORD=CHANGE_ME -e ADD_PASSWORD=CHANGE_ME \
+  --env-file /opt/doblestnaroda/backend/.env \
   omsk-backend
 
 # Frontend (требуется infra-репозиторий для Nginx конфига)
