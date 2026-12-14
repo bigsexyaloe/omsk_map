@@ -58,7 +58,7 @@ if [ -f "${OMS_CLONE}/Dockerfile.backend" ] || [ -f "${OMS_CLONE}/backend/main.p
     mkdir -p "${SERVER_BACKEND}/backend/data"
 
     cp "${OMS_CLONE}/Dockerfile.backend" "${SERVER_BACKEND}/Dockerfile" 2>/dev/null || true
-    cp "${OMS_CLONE}/backend/main.py" "${SERVER_BACKEND}/backend/" 2>/dev/null || true
+    cp "${OMS_CLONE}/backend/"*.py "${SERVER_BACKEND}/backend/" 2>/dev/null || true
     cp "${OMS_CLONE}/backend/requirements.txt" "${SERVER_BACKEND}/backend/" 2>/dev/null || true
     cp "${OMS_CLONE}/backend/data/places.json" "${SERVER_BACKEND}/backend/data/" 2>/dev/null || true
 
