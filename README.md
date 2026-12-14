@@ -77,8 +77,13 @@ CI: `.github/workflows/ci.yml`. Тесты — unit/API с моками БД/з�
 
 Frontend → статические файлы в `/var/www/doblestnaroda.ru/` (Nginx на хосте).  
 Backend → Docker-контейнер `omsk-backend`, `--network host`, `PG_HOST=127.0.0.1`.  
-Photos → хостовый volume `/opt/doblestnaroda/backend/data/` → `/app/data/`.  
-Фронтенд обновляется через CI/CD (GitHub Actions).
+Photos → хостовый volume `/opt/doblestnaroda/backend/data/` → `/app/data/`.
+
+Деплой:
+- скрипт `scripts/deploy-omsk.sh` (запускается на сервере: клонирует репозиторий,
+  обновляет frontend/backend, пересоздаёт контейнер);
+- workflow `.github/workflows/deploy-doblestnaroda.yml` (push в `master` или
+  ручной запуск). GitHub secrets: `SSH_KEY`, `SERVER_IP`, `SERVER_USER`.
 
 ```bash
 # Клонировать

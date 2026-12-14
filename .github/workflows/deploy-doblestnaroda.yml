@@ -1,0 +1,67 @@
+name: Deploy doblestnaroda.ru
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "frontend/**"
+      - "backend/**"
+      - "Dockerfile.backend"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-doblestnaroda
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - run: pip install -r backend/requirements-dev.txt
+      - run: ruff check backend tests
+      - run: pytest -q
+      - run: node --check frontend/js/app.js
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up SSH key
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.SSH_KEY }}
+
+      - name: Add server host key
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan -H "${{ secrets.SERVER_IP }}" >> ~/.ssh/known_hosts
+
+      - name: Deploy on server
+        env:
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SERVER_IP: ${{ secrets.SERVER_IP }}
+        run: |
+          scp scripts/deploy-omsk.sh "$SERVER_USER@$SERVER_IP:/tmp/deploy-omsk.sh"
+          ssh "$SERVER_USER@$SERVER_IP" "bash /tmp/deploy-omsk.sh ${{ github.sha }}"
+
+      - name: Health check
+        env:
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SERVER_IP: ${{ secrets.SERVER_IP }}
+        run: |
+          sleep 3
+          ssh "$SERVER_USER@$SERVER_IP" \
+            "curl -sS http://127.0.0.1:8000/health && echo ' OK'"

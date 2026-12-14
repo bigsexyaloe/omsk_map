@@ -65,8 +65,10 @@ CI — `.github/workflows/ci.yml`.
 - ❌ Не деплоить backend вручную с `-e PG_PASSWORD=...`: использовать
   `/opt/doblestnaroda/backend/.env` (`--env-file`, chmod 600) и `--network host`.
 - ❌ Не удалять/не коммитить файлы в `/opt/doblestnaroda/backend/data/` (фото).
-- ⚠️ Деплой: backend — `infra/scripts/deploy-omsk.sh` или workflow из `infra`
-  (`--env-file`, `--network host`); frontend — в `/var/www/doblestnaroda.ru`.
+- ⚠️ Деплой: `scripts/deploy-omsk.sh` (на сервере) или workflow
+  `.github/workflows/deploy-doblestnaroda.yml` (push в `master` / manual; secrets
+  `SSH_KEY`, `SERVER_IP`, `SERVER_USER`). Backend — `--env-file
+  /opt/doblestnaroda/backend/.env`, `--network host`; frontend — в `/var/www/doblestnaroda.ru`.
 - ⚠️ `GET /api/places` объединяет старые точки 1–7 из `places.json` и новые из
   `places_new`; новые ID начинаются с 1 → возможны коллизии, учитывай.
 - ⚠️ Auth: HTTP Basic, проверяется только пароль `ADD_PASSWORD` (логин игнорируется).
@@ -106,4 +108,5 @@ CI — `.github/workflows/ci.yml`.
 - `README.md`, `docs/`
 - `infra/docs/PROJECT_CONTEXT.md` — общий контекст
 - `infra/docs/specs/` — спецификации
-- `infra/scripts/deploy-omsk.sh` — деплой
+- `scripts/deploy-omsk.sh` — деплой на сервере
+- `.github/workflows/deploy-doblestnaroda.yml` — CI/CD деплой
