@@ -1,402 +1,136 @@
-# Архитектура проекта
+# Архитектура `omsk_map`
 
-## Интерактивная карта: Заводы Омска времён Великой Отечественной войны
+Актуально на 2026-12-14. Общий контекст проекта (сервер, инфраструктура,
+безопасность) — `infra/docs/PROJECT_CONTEXT.md`.
 
----
+## Обзор
 
-## 1. Обзор архитектуры
+Интерактивная карта заводов Омска, эвакуированных в 1941–1945 гг.
 
-Проект построен по лёгкой микросервисной архитектуре с двумя основными сервисами:
+- **Frontend:** статические HTML/CSS/JS, Leaflet 1.9.4 (CDN), без сборщика.
+- **Backend:** FastAPI (Python 3.11, Docker), psycopg2.
+- **БД:** PostgreSQL 17, таблица `places_new`.
+- **Старые точки:** 7 заводов из `backend/data/places.json` (read-only).
+- **Веб-сервер:** nginx на хосте (описан в `infra`), проксирует `/api/` и
+  `/uploads/` на `127.0.0.1:8000`.
 
-1. **Frontend-сервис (Nginx)** — раздаёт статические файлы (HTML, CSS, JS, изображения) и проксирует API-запросы к бэкенду.
-2. **Backend-сервис (FastAPI)** — предоставляет REST API для получения данных о заводах на карте.
-
-Оба сервиса запускаются как отдельные Docker-контейнеры и управляются через Docker Compose.
-
-### Диаграмма архитектуры
-
-```
-┌─────────────┐      ┌──────────────┐      ┌──────────────┐
-│   Браузер   │ ───→ │    Nginx     │ ───→ │   FastAPI    │
-│  (Leaflet / │      │  (порт 8080) │      │  (порт 8000) │
-│   OSM)      │      │              │      │              │
-└─────────────┘      │  /api/* →   │      │  GET /api/   │
-                     │  FastAPI    │      │    places    │
-                     │  /* → ста-  │      │              │
-                     │   тика      │      │  ┌──────────┐│
-                     └──────────────┘      │ │places.json││
-                                            │ └──────────┘│
-                                            └──────────────┘
-```
-
-### Поток данных (User → Frontend → Backend)
+## Структура
 
 ```
-User clicks on a map pin (factory)
-       │
-       ▼
-Browser (JavaScript) determines place ID from the pin
-       │
-       ▼
-JS finds factory data from pre-loaded JSON (from /api/places)
-       │
-       ▼
-JS updates sidebar: image, title, description
+omsk_map/
+├── backend/
+│   ├── main.py          # FastAPI: приложение, CORS, роуты
+│   ├── config.py        # env: PG_*, ADD_PASSWORD, UPLOAD_DIR, MAX_UPLOAD_MB, CORS_ORIGINS
+│   ├── auth.py          # HTTP Basic Auth (проверяется только пароль)
+│   ├── db.py            # PostgreSQL: выборка/вставка/удаление places_new
+│   ├── places.py        # чтение legacy places.json
+│   ├── uploads.py       # валидация и сохранение фото, удаление файлов
+│   ├── schema.sql       # схема places_new + setval(id с 1000)
+│   ├── requirements.txt / requirements-dev.txt
+│   ├── .env.example
+│   └── data/
+│       ├── places.json  # 7 старых точек
+│       └── uploads/     # загруженные фото (volume на сервере)
+├── frontend/
+│   ├── index.html       # карта + сайдбар + галерея
+│   ├── add.html         # форма добавления точки
+│   ├── delete.html      # список/удаление новых точек
+│   ├── js/app.js        # карта, галерея, fallback
+│   ├── js/add.js        # логика /add
+│   ├── js/delete.js     # логика /delete
+│   ├── css/style.css
+│   └── assets/images/   # фото 7 старых заводов
+├── tests/               # pytest (API с моками)
+├── scripts/deploy-omsk.sh
+├── .github/workflows/   # ci.yml, deploy-doblestnaroda.yml
+├── Dockerfile.backend
+└── docs/
 ```
 
----
+## API
 
-## 2. Компоненты системы
+| Метод | Путь | Auth | Описание |
+|---|---|---|---|
+| GET | `/health` | нет | `{"status": "ok"}` |
+| GET | `/api/places` | нет | legacy (7) + новые из БД |
+| GET | `/api/places/new` | Basic | только новые из БД |
+| GET | `/api/places/{id}` | нет | поиск: сначала БД, затем legacy |
+| POST | `/api/places` | Basic | добавить точку + фото |
+| DELETE | `/api/places/{id}` | Basic | удалить точку из БД + файлы фото |
 
-### 2.1. Frontend (Nginx + Static Files)
+- Auth: HTTP Basic; **проверяется только пароль** (`ADD_PASSWORD`), логин
+  игнорируется (совместимость с `/add` и `/delete`).
+- `POST /api/places`: поля `title`, `description`, `latitude`, `longitude`,
+  `files` (multipart, несколько файлов).
+- Загрузки: только расширения `jpg/jpeg/png/webp/gif`, проверяется
+  `Content-Type` (если передан), лимит `MAX_UPLOAD_MB` (по умолчанию 16 MB,
+  совпадает с `client_max_body_size 16m` в nginx). Имя файла генерируется
+  случайно (`token_hex(8) + расширение`), исходное имя не используется.
+- Ошибки: `400` — неверный тип/расширение, `413` — превышен размер,
+  `401` — неверный пароль, `404` — точка не найдена.
 
-**Роль:** Клиентский интерфейс пользователя.
-**Технологии:** HTML5, CSS3, Vanilla JS, Leaflet + OpenStreetMap.
+## Данные
 
-**Структура:**
-```
-frontend/
-├── index.html          # Главная и единственная страница
-├── css/
-│   └── style.css       # Стили страницы
-├── js/
-│   └── app.js          # Вся клиентская логика
-└── assets/
-    └── images/         # Изображения заводов
-```
+- `places_new`: `id SERIAL PK`, `title`, `description`, `latitude`,
+  `longitude`, `images JSONB`, `created_at`.
+- **ID:** legacy-точки занимают `1..7`; новые точки начинаются с **1000**
+  (`setval` в `schema.sql`), чтобы не было коллизий.
+- Legacy-точки читаются из `backend/data/places.json` (путь относительно
+  `backend/`, не зависит от cwd).
+- При удалении новой точки удаляются её файлы из `UPLOAD_DIR` (только
+  безопасные имена внутри каталога).
 
-**Ключевые функции `app.js`:**
-1. Инициализация карты Leaflet с тайлами OpenStreetMap.
-2. Загрузка данных с `/api/places`.
-3. Нанесение меток заводов на карту.
-4. Обработка клика по метке — обновление сайдбара.
-5. Fallback-логика при недоступности API.
+## Frontend
 
-**Веб-сервер:** Nginx выполняет две задачи:
-- Раздаёт статические файлы (корень `frontend/`).
-- Проксирует запросы `/api/` на backend (http://backend:8000).
+- `js/app.js`: загрузка `/api/places`, fallback на встроенные данные при
+  недоступном API, карта Leaflet, галерея.
+- `js/add.js`: мини-карта, выбор координат, отправка multipart с Basic Auth.
+- `js/delete.js`: список новых точек, удаление.
+- Все API-запросы относительные (`/api/...`), поэтому фронтенд и backend
+  должны быть на одном origin (nginx на сервере).
 
-**Конфигурация Nginx:**
-```nginx
-server {
-    listen 8080;
-    server_name localhost;
+## Конфигурация
 
-    # Статика
-    location / {
-        root /usr/share/nginx/html;
-        index index.html;
-    }
+Переменные окружения backend (см. `backend/.env.example`):
 
-    # API прокси
-    location /api/ {
-        proxy_pass http://backend:8000;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-    }
-}
-```
+| Переменная | По умолчанию | Назначение |
+|---|---|---|
+| `PG_HOST` / `PG_PORT` | `127.0.0.1` / `5432` | PostgreSQL |
+| `PG_USER` / `PG_DB` | `app_user` / `omsk_map` | роль и БД |
+| `PG_PASSWORD` | — (обязательна) | пароль PG |
+| `ADD_PASSWORD` | — (обязательна) | пароль админки `/add`, `/delete` |
+| `UPLOAD_DIR` | `/app/data/uploads` | каталог фото |
+| `MAX_UPLOAD_MB` | `16` | лимит размера файла |
+| `CORS_ORIGINS` | `*` | список origin через запятую или `*` |
 
-### 2.2. Backend (FastAPI)
+## Деплой
 
-**Роль:** Предоставляет данные о заводах.
-**Технологии:** Python 3.11+, FastAPI, Uvicorn.
+- Backend: `Dockerfile.backend` (контекст — корень репозитория), контейнер
+  `omsk-backend`, `--network host`, `--env-file /opt/doblestnaroda/backend/.env`.
+- Frontend: статика в `/var/www/doblestnaroda.ru/` (nginx в `infra`).
+- Фото: volume `/opt/doblestnaroda/backend/data/` → `/app/data/`.
+- Скрипт: `scripts/deploy-omsk.sh` (на сервере).
+- CI/CD: `.github/workflows/deploy-doblestnaroda.yml` — push в `master`
+  (изменения `frontend/**`, `backend/**`, `Dockerfile.backend`) или
+  `workflow_dispatch`; тесты перед деплоем; SSH-ключ (`SSH_KEY`),
+  `SERVER_IP`, `SERVER_USER`.
 
-**Структура:**
-```
-backend/
-├── main.py             # Точка входа FastAPI
-├── data/
-│   └── places.json     # Статичные данные о 6 заводах
-└── requirements.txt    # Зависимости
-```
-
-**API Endpoints:**
-
-| Метод | Путь          | Описание                             |
-|-------|---------------|--------------------------------------|
-| GET   | /api/places   | Возвращает полный список заводов (JSON) |
-| GET   | /api/places/{id} | Возвращает один завод по ID        |
-| GET   | /health       | Проверка работоспособности сервиса   |
-
-**Пример ответа `GET /api/places`:**
-```json
-[
-  {
-    "id": 1,
-    "title": "Завод № 173 (Омский завод транспортного машиностроения, «Трансмаш»)",
-    "description": "Создан на базе эвакуированных Ворошиловградского, Конотопского, Брянского и Ленинградского заводов. Стал заводом танковой промышленности № 174, выпускавшим танки. В годы войны предприятие сыграло ключевую роль в обеспечении фронта бронетехникой.",
-    "coordinates": [54.937277, 73.288909],
-    "image": "zavod-173.jpg"
-  },
-  {
-    "id": 2,
-    "title": "Омский шинный завод",
-    "description": "Эвакуирован из Ленинграда и уже в январе 1942 года выдал первую серийную продукцию. Стал единственным крупным производителем автопокрышек в восточных регионах СССР, снабжая армию.",
-    "coordinates": [54.958999, 73.435783],
-    "image": "shinny-zavod.jpg"
-  }
-]
-```
-
-**Логика `main.py`:**
-```python
-from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-import json
-
-app = FastAPI(title="Omsk Map API")
-
-# Разрешаем CORS от Nginx
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-def load_places():
-    with open("data/places.json", "r", encoding="utf-8") as f:
-        return json.load(f)
-
-@app.get("/api/places")
-def get_places():
-    return load_places()
-
-@app.get("/api/places/{place_id}")
-def get_place(place_id: int):
-    places = load_places()
-    for place in places:
-        if place["id"] == place_id:
-            return place
-    raise HTTPException(404, "Place not found")
-
-@app.get("/health")
-def health():
-    return {"status": "ok"}
-```
-
----
-
-## 3. Данные проекта
-
-### Перечень заводов на карте (6 точек)
-
-| ID | Название | Координаты | Изображение |
-|----|----------|------------|-------------|
-| 1 | Завод № 173 («Трансмаш») | 54.937277, 73.288909 | zavod-173.jpg |
-| 2 | Омский шинный завод | 54.958999, 73.435783 | shinny-zavod.jpg |
-| 3 | Завод № 166 (ПО «Полёт») | 54.955624, 73.413810 | zavod-166.jpg |
-| 4 | Омский завод электротехнической аппаратуры (№ 634) | 55.068893, 73.293034 | zavod-634.jpg |
-| 5 | Завод им. Козицкого | 54.996459, 73.376998 | zavod-kozickogo.jpg |
-| 6 | Сибзавод им. Куйбышева | 55.001267, 73.350928 | sibzavod.jpg |
-
----
-
-## 4. Docker-инфраструктура
-
-### docker-compose.yml
-
-```yaml
-version: "3.9"
-
-services:
-  frontend:
-    build:
-      context: .
-      dockerfile: Dockerfile.frontend
-    ports:
-      - "8080:8080"
-    depends_on:
-      - backend
-
-  backend:
-    build:
-      context: .
-      dockerfile: Dockerfile.backend
-    ports:
-      - "8000:8000"
-    volumes:
-      - ./backend/data:/app/data  # Для удобного обновления JSON
-```
-
-### Dockerfile.frontend
-```dockerfile
-FROM nginx:alpine
-COPY nginx/nginx.conf /etc/nginx/conf.d/default.conf
-COPY frontend/ /usr/share/nginx/html
-EXPOSE 8080
-CMD ["nginx", "-g", "daemon off;"]
-```
-
-### Dockerfile.backend
-```dockerfile
-FROM python:3.11-alpine
-WORKDIR /app
-COPY backend/requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-COPY backend/ .
-EXPOSE 8000
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
-```
-
----
-
-## 5. Сетевое взаимодействие
-
-### Внутренняя сеть Docker
-
-- Контейнеры общаются через внутреннюю Docker-сеть.
-- Frontend (Nginx) → backend (FastAPI) по имени хоста `backend:8000`.
-- Внешний порт: 8080 (только Nginx доступен снаружи).
-
-### Внешние API
-
-- Leaflet (CDN unpkg.com) загружается браузером — бесплатный open-source.
-- OpenStreetMap тайлы — бесплатные, без API-ключа.
-- Принцип Leaflet: `L.map()` + `L.tileLayer('https://{s}.tile.openstreetmap.org/...')`.
-
----
-
-## 6. Управление данными
-
-### Формат хранения
-
-Единственный источник данных — файл `backend/data/places.json`.
-
-### Процесс обновления данных
-
-1. Разработчик редактирует `places.json` (добавляет/изменяет/удаляет заводы).
-2. При необходимости добавляет изображение в `frontend/assets/images/`.
-3. Перезапускает контейнеры: `docker-compose up --build`.
-
-### Ограничения
-
-- Одновременное редактирование JSON не предусмотрено (один разработчик).
-- Конфликтов при записи не возникает, т.к. файл читается, а не пишется через API.
-- Рекомендуется использовать `volume` для `backend/data` (как в docker-compose.yml) — это позволяет обновлять JSON без пересборки образа.
-
----
-
-## 7. Обработка ошибок и fallback
-
-### Сценарии
-
-| Ситуация                           | Действие                                     |
-|------------------------------------|----------------------------------------------|
-| Backend не отвечает                | Фронтенд использует встроенный fallback JSON |
-| Изображение не найдено             | Отображается placeholder                     |
-| Некорректный JSON в places.json    | Backend возвращает 500, фронтенд — fallback  |
-| Leaflet/OSM не загрузился          | Показывается сообщение об ошибке             |
-
-### Fallback на фронтенде
-
-```javascript
-// app.js
-async function loadPlaces() {
-    try {
-        const response = await fetch('/api/places');
-        if (!response.ok) throw new Error('API error');
-        return await response.json();
-    } catch (error) {
-        console.warn('API unavailable, using fallback data');
-        return FALLBACK_PLACES; // минимальный набор данных (минимум 1–2 завода)
-    }
-}
-```
-
----
-
-## 8. Зависимости
-
-### Frontend
-- Leaflet (CDN unpkg.com) — библиотека для интерактивных карт (open-source, MIT license).
-- OpenStreetMap тайлы — бесплатный источник картографических данных.
-- Никаких npm-пакетов.
-
-### Backend
-- `fastapi` — веб-фреймворк.
-- `uvicorn` — ASGI-сервер.
-- Больше никаких зависимостей.
-
-### Инфраструктура
-- Docker Engine 20.10+
-- Docker Compose 2.x+ (или Docker Desktop с Compose V2)
-
----
-
-## 9. Развёртывание
-
-### Локальная разработка
+## Тесты и CI
 
 ```bash
-# Клонировать репозиторий
-git clone <repo> && cd omsk_map
-
-# Запустить все сервисы
-docker-compose up --build
-
-# Открыть в браузере
-open http://localhost:8080
+pip install -r backend/requirements-dev.txt
+ruff check backend tests
+pytest -q
+node --check frontend/js/app.js
+node --check frontend/js/add.js
+node --check frontend/js/delete.js
 ```
 
-### Продакшен / VPS
+`.github/workflows/ci.yml` запускает это на push/PR.
 
-```bash
-# Скопировать файлы на сервер
-scp -r ./omsk_map user@server:/opt/omsk_map
+## Известные ограничения
 
-# Запустить
-cd /opt/omsk_map && docker-compose up -d --build
-
-# Сервис будет доступен на порту 8080
-# Рекомендуется настроить reverse proxy (например, Caddy или Nginx) 
-# на порту 443 с Let's Encrypt для HTTPS
-```
-
----
-
-## 10. Масштабирование
-
-При текущей нагрузке (50–100 пользователей/день, 6 точек на карте) архитектура избыточна и не требует масштабирования.
-
-**При росте нагрузки можно:**
-1. Добавить кэширование на уровне Nginx (кэш для `/api/places`).
-2. Заменить JSON-файл на in-memory кэш (редко меняющиеся данные).
-3. Добавить реплики backend-контейнера и балансировку через Nginx.
-
-**При усложнении функционала:**
-1. Заменить JSON на SQLite / PostgreSQL.
-2. Добавить админ-панель для управления точками.
-3. Внедрить CDN для изображений.
-
----
-
-## 11. Принципы разработки (AI-assisted)
-
-Проект разрабатывается с активным использованием AI-инструментов.
-
-### Рекомендации для эффективной AI-assisted разработки:
-
-1. **Контекст в prompt'ах:**
-   - Всегда указывайте файл, который нужно изменить.
-   - Прилагайте архитектурные ограничения (нет БД, статика, Docker).
-   - Сообщайте AI стиль кода (Vanilla JS, без фреймворков).
-   - Указывайте тематику (заводы Омска времён ВОВ, 6 точек).
-
-2. **Итеративный подход:**
-   - Сначала создавайте скелет (html → css → js → backend → docker).
-   - Запускайте и проверяйте после каждого шага.
-   - AI хорошо справляется с шаблонным кодом — делегируйте рутину.
-
-3. **Code review:**
-   - Каждый сгенерированный AI блок кода проверяется человеком.
-   - Особое внимание: API-ключи, CORS, безопасность, корректность координат.
-   - Проверяйте осмысленность исторических описаний заводов.
-
-4. **Типовые промпты:**
-   - _"Создай index.html с картой Leaflet слева и сайдбаром справа"_
-   - _"Напиши main.py FastAPI, который читает places.json и отдаёт по /api/places"_
-   - _"Создай nginx.conf для раздачи статики и прокси /api на backend"_
-   - _"Напиши app.js: инициализация карты, загрузка заводов с API, клик-обработчик"_
-   - _"Оберни сервисы в Docker Compose"_
+- HTTP Basic без ограничения попыток и без пользователей (один общий пароль).
+- CORS по умолчанию `*` (сужается через `CORS_ORIGINS`).
+- Нет интеграционных тестов с реальной БД и браузерных тестов.
+- Нет пагинации `/api/places` (объём данных небольшой).

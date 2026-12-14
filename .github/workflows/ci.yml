@@ -28,4 +28,7 @@ jobs:
         run: pytest -q
 
       - name: Check JS syntax
-        run: node --check frontend/js/app.js
+        run: |
+          node --check frontend/js/app.js
+          node --check frontend/js/add.js
+          node --check frontend/js/delete.js
