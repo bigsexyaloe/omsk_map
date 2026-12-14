@@ -365,6 +365,7 @@ async function initMap() {
         center: bounds.getCenter(),
         zoom: 11,
         zoomControl: true,
+        attributionControl: false,
         scrollWheelZoom: true,
         maxBounds: panBounds,
         maxBoundsViscosity: 1.0
@@ -373,8 +374,8 @@ async function initMap() {
     map.setMinZoom(10);
     map.setMaxZoom(16);
 
+    // Атрибуция OSM/Leaflet вынесена в подвал сайта (#site-footer)
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
         maxZoom: 19
     }).addTo(map);
 
